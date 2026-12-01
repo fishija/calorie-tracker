@@ -13,6 +13,7 @@
     <a class="brand" href="{{ url_for('main.index') }}">{{ current_food_icon }} Calorie Tracker</a>
     <div class="links">
       {% if current_user.is_authenticated %}
+        <a href="{{ url_for('main.index') }}">Summary</a>
         <a href="{{ url_for('meals.index') }}">Today</a>
         <a href="{{ url_for('goals.index') }}">Goals</a>
 
@@ -35,7 +36,7 @@
     {% endif %}
   {% endwith %}
 
-  <main>
+  <main class="{% block main_class %}{% endblock %}">
     {% block content %}{% endblock %}
   </main>
 

@@ -1,16 +1,204 @@
 {% extends "base.html" %}
-{% block title %}Home — Calorie Tracker{% endblock %}
+{% block title %}
+  {% if current_user.is_authenticated and dashboard %}
+    Dashboard — {{ dashboard.month_label }} — Calorie Tracker
+  {% else %}
+    Home — Calorie Tracker
+  {% endif %}
+{% endblock %}
+
+{% block main_class %}{% if current_user.is_authenticated %}main--wide{% endif %}{% endblock %}
 
 {% block content %}
-{% if current_user.is_authenticated %}
-  <div class="card">
-    <h1>Welcome back, {{ current_user.username }} 👋</h1>
-    <p>This is a placeholder for today's log. Wire up your real dashboard here —
-       entries, calorie totals, goal progress, etc.</p>
-    <p class="form-footer">
-      Signed in as {{ current_user.email }} ·
-      <a href="{{ url_for('auth.logout') }}">Log out</a>
-    </p>
+{% if current_user.is_authenticated and dashboard %}
+  {% set score = dashboard.score %}
+  {% set summary = dashboard.monthly_summary %}
+
+  <div class="dashboard">
+    <!-- Header & Month Navigation -->
+    <div class="dashboard-header">
+      <div class="dashboard-month-nav">
+        <a class="btn btn-muted dashboard-nav-btn"
+           href="{{ url_for('main.index', month=dashboard.prev_month) }}"
+           aria-label="Previous month"
+           title="Previous month">&#9664;</a>
+        <h1 class="h4 mb-0 dashboard-month-title">{{ dashboard.month_label }}</h1>
+        <a class="btn btn-muted dashboard-nav-btn"
+           href="{{ url_for('main.index', month=dashboard.next_month) }}"
+           aria-label="Next month"
+           title="Next month">&#9654;</a>
+        {% if not dashboard.is_current_month %}
+          <a class="btn btn-muted dashboard-nav-btn ms-1"
+             href="{{ url_for('main.index') }}">This month</a>
+        {% endif %}
+      </div>
+
+      <div class="dashboard-header-actions">
+        <a class="btn dashboard-nav-btn" href="{{ url_for('meals.index') }}">Open Today</a>
+      </div>
+    </div>
+
+    {% if not dashboard.has_goal %}
+      <div class="dashboard-callout mb-4">
+        <div>
+          <strong>No daily goal set yet.</strong>
+          <span class="text-muted">Set your calorie and macro targets to see diet adherence colors.</span>
+        </div>
+        <a class="btn dashboard-nav-btn flex-shrink-0" href="{{ url_for('goals.index') }}">Set Goal</a>
+      </div>
+    {% endif %}
+
+    <!-- Top Overview: Consistency Score + Monthly Daily Averages -->
+    <div class="dashboard-summary-grid mb-4">
+      <section class="card dashboard-card" aria-label="Monthly consistency score">
+        <div class="dashboard-card-eyebrow">Monthly score</div>
+        <div class="dashboard-score-headline">
+          <span class="dashboard-score-number">{{ score.logged_days }}/{{ score.total_days }}</span>
+          <span class="dashboard-score-caption">
+            days in {{ dashboard.month_name }} you counted calories
+          </span>
+        </div>
+
+        <div class="progress macro-progress my-3" role="progressbar"
+             aria-valuenow="{{ score.logged_pct }}" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-bar adherence--on-target" style="width: {{ score.logged_pct }}%;"></div>
+        </div>
+
+        <div class="dashboard-score-meta">
+          <span>{{ score.logged_pct }}% of month logged</span>
+          {% if dashboard.has_goal %}
+            {% if score.logged_days > 0 %}
+              <span class="dashboard-target-pill">
+                {{ score.on_target_days }}/{{ score.logged_days }} logged days on target (±10%)
+                · {{ score.on_target_pct }}%
+              </span>
+            {% else %}
+              <span class="text-muted">Click any day below to log your first meal</span>
+            {% endif %}
+          {% else %}
+            <span class="text-muted">Set a goal to track target days</span>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="card dashboard-card" aria-label="Monthly daily macro averages">
+        <div class="d-flex justify-content-between align-items-baseline mb-2 gap-2 flex-wrap">
+          <div class="dashboard-card-eyebrow mb-0">Daily averages</div>
+          <span class="small text-muted">
+            {% if score.logged_days > 0 %}
+              Across {{ score.logged_days }} logged day{{ "s" if score.logged_days != 1 else "" }}
+            {% else %}
+              No meals logged this month
+            {% endif %}
+          </span>
+        </div>
+
+        {% set summary_rows = [
+          ("Calories", summary.calories, "kcal", true),
+          ("Protein", summary.protein, "g", false),
+          ("Carbs", summary.carbs, "g", false),
+          ("Fat", summary.fat, "g", false),
+        ] %}
+
+        <div class="dashboard-summary-bars">
+          {% for label, metric, unit, is_kcal in summary_rows %}
+            {% set status_cls = metric.status | replace("_", "-") %}
+            <div class="dashboard-summary-row">
+              <div class="d-flex justify-content-between align-items-center small mb-1 gap-2">
+                <span class="fw-medium">{{ label }}</span>
+                <span class="text-muted">
+                  {% if is_kcal %}
+                    {{ metric.actual | round(0) | int }} / {{ (metric.target | round(0) | int) if metric.target is not none else "—" }} {{ unit }}
+                  {% else %}
+                    {{ metric.actual | round(1) }} / {{ (metric.target | round(0) | int) if metric.target is not none else "—" }}{{ unit }}
+                  {% endif %}
+                  {% if metric.pct is not none %}
+                    <span class="dashboard-pct-badge adherence-text--{{ status_cls }}">{{ metric.pct | round(0) | int }}%</span>
+                  {% endif %}
+                </span>
+              </div>
+              <div class="progress macro-progress" role="progressbar">
+                {% if metric.bar_width > 0 %}
+                  <div class="progress-bar adherence--{{ status_cls }}"
+                       style="width: {{ metric.bar_width }}%;"></div>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+
+    <!-- Monthly Calendar -->
+    <section class="card dashboard-card" aria-label="Monthly nutrition calendar">
+      <div class="calendar-legend">
+        <div class="calendar-legend-group">
+          <span class="text-muted small">Bars: <strong>K</strong> kcal · <strong>P</strong> protein · <strong>C</strong> carbs · <strong>F</strong> fat</span>
+        </div>
+        <div class="calendar-legend-group small text-muted">
+          <span class="legend-item"><span class="legend-dot adherence--on-target"></span>On target (90–110%)</span>
+          <span class="legend-item"><span class="legend-dot adherence--under"></span>Under (&lt;90%)</span>
+          <span class="legend-item"><span class="legend-dot adherence--over"></span>Over (&gt;110%)</span>
+        </div>
+      </div>
+
+      <div class="calendar-scroll">
+        <div class="calendar-grid calendar-weekdays">
+          {% for weekday in dashboard.weekdays %}
+            <div class="calendar-weekday">{{ weekday }}</div>
+          {% endfor %}
+        </div>
+
+        <div class="calendar-grid calendar-days">
+          {% for week in dashboard.weeks %}
+            {% for day in week %}
+              {% if day.in_month %}
+                <a href="{{ url_for('meals.day_view', date_str=day.date.isoformat()) }}"
+                   class="calendar-day{% if day.is_today %} calendar-day--today{% endif %}{% if day.is_logged %} calendar-day--logged{% else %} calendar-day--empty{% endif %}{% if day.is_on_target %} calendar-day--on-target{% endif %}"
+                   title="{{ day.tooltip }}">
+                  <div class="calendar-day-header">
+                    <span class="calendar-day-num">{{ day.day_num }}</span>
+                    <span class="calendar-day-kcal">
+                      {% if day.is_logged %}
+                        {{ day.totals.calories | round(0) | int }}
+                      {% else %}
+                        —
+                      {% endif %}
+                    </span>
+                  </div>
+
+                  <div class="mini-bar-stack" aria-hidden="true">
+                    {% for short_label, bar in [
+                      ("K", day.bars.calories),
+                      ("P", day.bars.protein),
+                      ("C", day.bars.carbs),
+                      ("F", day.bars.fat),
+                    ] %}
+                      {% set bar_cls = bar.status | replace("_", "-") %}
+                      <div class="mini-bar-row">
+                        <span class="mini-bar-label">{{ short_label }}</span>
+                        <div class="mini-bar-track">
+                          {% if bar.bar_width > 0 %}
+                            <div class="mini-bar-fill adherence--{{ bar_cls }}"
+                                 style="width: {{ bar.bar_width }}%;"></div>
+                          {% endif %}
+                        </div>
+                      </div>
+                    {% endfor %}
+                  </div>
+                </a>
+              {% else %}
+                <div class="calendar-day calendar-day--outside" aria-hidden="true">
+                  <div class="calendar-day-header">
+                    <span class="calendar-day-num">{{ day.day_num }}</span>
+                  </div>
+                </div>
+              {% endif %}
+            {% endfor %}
+          {% endfor %}
+        </div>
+      </div>
+    </section>
   </div>
 {% else %}
   <div class="card">
