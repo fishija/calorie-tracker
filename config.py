@@ -52,7 +52,7 @@ class Config:
     MODEL_CFG = ModelConfig(
         provider=LLMProvider.GOOGLE,
         api_key=_get_secret("GOOGLE_API_KEY"),
-        model_name="gemini-3.8-flash",
+        model_name="gemini-4-hydrogen",
     )
 
 
